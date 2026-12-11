@@ -4,6 +4,7 @@ const {
   getRecipe,
   addRecipe,
   editRecipe,
+  rateRecipe,
   deleteRecipe,
   uploadSingleImage,
 } = require("../controller/recipe");
@@ -15,6 +16,7 @@ router.get("/", getRecipes);
 router.get("/:id", getRecipe);
 router.post("/", verifyToken, uploadSingleImage, addRecipe);
 router.put("/:id", verifyToken, uploadSingleImage, editRecipe);
+router.post("/:id/rate", verifyToken, rateRecipe);
 router.delete("/:id", verifyToken, deleteRecipe);
 
 module.exports = router;

@@ -1,7 +1,13 @@
 import { useState } from "react";
 import axios from "axios";
 import { Link, useNavigate } from "react-router-dom";
-import { API_URL, extractApiError, getAuthToken } from "../constants";
+import {
+  API_URL,
+  DIFFICULTY_OPTIONS,
+  MEAL_TYPE_OPTIONS,
+  extractApiError,
+  getAuthToken,
+} from "../constants";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
@@ -11,6 +17,8 @@ export default function AddFoodRecipe() {
 
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("");
+  const [difficulty, setDifficulty] = useState("Medium");
+  const [mealType, setMealType] = useState("Dinner");
   const [ingredients, setIngredients] = useState("");
   const [instructions, setInstructions] = useState("");
   const [file, setFile] = useState(null);
@@ -57,6 +65,8 @@ export default function AddFoodRecipe() {
     const formData = new FormData();
     formData.append("title", title.trim());
     formData.append("time", time.trim());
+    formData.append("difficulty", difficulty);
+    formData.append("mealType", mealType);
     parsedIngredients.forEach((ing) => formData.append("ingredients", ing));
     formData.append("instructions", instructions.trim());
     if (file) {
@@ -82,7 +92,7 @@ export default function AddFoodRecipe() {
     return (
       <div className="empty-state page-fallback">
         <h2>Sign in to share a recipe</h2>
-        <p>Log in from the top navigation bar to publish your own dishes.</p>
+        <p>Click the profile icon in the top-right corner to log in and publish your dishes.</p>
         <Link to="/" className="btn-primary">
           Back to Home
         </Link>
@@ -95,7 +105,7 @@ export default function AddFoodRecipe() {
       <div className="form-card">
         <div className="form-card-header">
           <h1>Share a Recipe</h1>
-          <p>Add ingredients separated by commas and clear step-by-step instructions.</p>
+          <p>Add ingredients separated by commas, difficulty level, and step-by-step instructions.</p>
         </div>
 
         <form className="recipe-form" onSubmit={handleSubmit}>
@@ -112,16 +122,50 @@ export default function AddFoodRecipe() {
             />
           </div>
 
-          <div className="field">
-            <label htmlFor="recipe-time">Preparation Time</label>
-            <input
-              id="recipe-time"
-              type="text"
-              className="input"
-              placeholder="e.g., 30 mins"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
+          <div className="form-grid-3">
+            <div className="field">
+              <label htmlFor="recipe-time">Cook Time</label>
+              <input
+                id="recipe-time"
+                type="text"
+                className="input"
+                placeholder="e.g., 30 mins"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="recipe-difficulty">Difficulty</label>
+              <select
+                id="recipe-difficulty"
+                className="input"
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value)}
+              >
+                {DIFFICULTY_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="recipe-meal">Meal Type</label>
+              <select
+                id="recipe-meal"
+                className="input"
+                value={mealType}
+                onChange={(e) => setMealType(e.target.value)}
+              >
+                {MEAL_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="field">

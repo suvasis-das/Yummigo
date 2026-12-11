@@ -156,6 +156,8 @@ test("Full user auth & recipe CRUD + authorization workflow", async () => {
   const fd = new FormData();
   fd.append("title", "Garlic Butter Pasta");
   fd.append("time", "20 mins");
+  fd.append("difficulty", "Easy");
+  fd.append("mealType", "Lunch");
   fd.append("ingredients", "Pasta, Garlic, Butter, Parmesan");
   fd.append("instructions", "Boil pasta and toss with garlic butter.");
   fd.append("file", new Blob([PNG_1X1], { type: "image/png" }), "pasta.png");
@@ -167,8 +169,35 @@ test("Full user auth & recipe CRUD + authorization workflow", async () => {
   assert.equal(res.status, 201);
   const created = await res.json();
   assert.equal(created.title, "Garlic Butter Pasta");
+  assert.equal(created.difficulty, "Easy");
+  assert.equal(created.mealType, "Lunch");
   assert.deepEqual(created.ingredients, ["Pasta", "Garlic", "Butter", "Parmesan"]);
   assert.ok(created.coverImage.startsWith("data:image/png;base64,"));
+
+  // 10b. Rate recipe (authenticated) & verify average rating calculation
+  res = await fetch(`${baseUrl}/api/recipe/${created._id}/rate`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      authorization: `Bearer ${signup2.token}`,
+    },
+    body: JSON.stringify({ rating: 5 }),
+  });
+  assert.equal(res.status, 200);
+  const rated = await res.json();
+  assert.equal(rated.rating, 5);
+  assert.equal(rated.ratingCount, 1);
+
+  // Invalid rating rejected
+  res = await fetch(`${baseUrl}/api/recipe/${created._id}/rate`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      authorization: `Bearer ${signup1.token}`,
+    },
+    body: JSON.stringify({ rating: 9 }),
+  });
+  assert.equal(res.status, 400);
 
   // 11. List & search recipes
   res = await fetch(`${baseUrl}/api/recipe?search=garlic`);

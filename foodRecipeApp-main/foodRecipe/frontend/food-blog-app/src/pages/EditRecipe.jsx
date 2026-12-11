@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import foodImg from "../assets/foodRecipe.png";
-import { API_URL, extractApiError, getAuthToken, getImageUrl } from "../constants";
+import {
+  API_URL,
+  DIFFICULTY_OPTIONS,
+  MEAL_TYPE_OPTIONS,
+  extractApiError,
+  getAuthToken,
+  getImageUrl,
+} from "../constants";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
@@ -13,6 +20,8 @@ export default function EditRecipe() {
 
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("");
+  const [difficulty, setDifficulty] = useState("Medium");
+  const [mealType, setMealType] = useState("Dinner");
   const [ingredients, setIngredients] = useState("");
   const [instructions, setInstructions] = useState("");
   const [existingCover, setExistingCover] = useState("");
@@ -31,6 +40,8 @@ export default function EditRecipe() {
         const data = res.data;
         setTitle(data.title || "");
         setTime(data.time || "");
+        setDifficulty(data.difficulty || "Medium");
+        setMealType(data.mealType || "Dinner");
         setIngredients(
           Array.isArray(data.ingredients)
             ? data.ingredients.join(", ")
@@ -90,6 +101,8 @@ export default function EditRecipe() {
     const formData = new FormData();
     formData.append("title", title.trim());
     formData.append("time", time.trim());
+    formData.append("difficulty", difficulty);
+    formData.append("mealType", mealType);
     parsedIngredients.forEach((ing) => formData.append("ingredients", ing));
     formData.append("instructions", instructions.trim());
     if (file) {
@@ -138,7 +151,7 @@ export default function EditRecipe() {
       <div className="form-card">
         <div className="form-card-header">
           <h1>Edit Recipe</h1>
-          <p>Update ingredients, timing, instructions, or replace the cover photo.</p>
+          <p>Update ingredients, timing, difficulty, instructions, or cover photo.</p>
         </div>
 
         <form className="recipe-form" onSubmit={handleSubmit}>
@@ -154,15 +167,49 @@ export default function EditRecipe() {
             />
           </div>
 
-          <div className="field">
-            <label htmlFor="edit-time">Preparation Time</label>
-            <input
-              id="edit-time"
-              type="text"
-              className="input"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
+          <div className="form-grid-3">
+            <div className="field">
+              <label htmlFor="edit-time">Cook Time</label>
+              <input
+                id="edit-time"
+                type="text"
+                className="input"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="edit-difficulty">Difficulty</label>
+              <select
+                id="edit-difficulty"
+                className="input"
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value)}
+              >
+                {DIFFICULTY_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="edit-meal">Meal Type</label>
+              <select
+                id="edit-meal"
+                className="input"
+                value={mealType}
+                onChange={(e) => setMealType(e.target.value)}
+              >
+                {MEAL_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="field">

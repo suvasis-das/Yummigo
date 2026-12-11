@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const multer = require("multer");
 const Recipes = require("../models/recipe");
+const { DIFFICULTIES, MEAL_TYPES } = Recipes;
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
@@ -55,9 +56,17 @@ const normalizeIngredients = (raw) => {
   return [];
 };
 
+const normalizeEnum = (raw, allowed, fallback) => {
+  if (typeof raw !== "string") return fallback;
+  const match = allowed.find((opt) => opt.toLowerCase() === raw.trim().toLowerCase());
+  return match || fallback;
+};
+
 const getRecipes = async (req, res) => {
   try {
     const search = typeof req.query?.search === "string" ? req.query.search.trim() : "";
+    const difficulty = typeof req.query?.difficulty === "string" ? req.query.difficulty.trim() : "";
+    const mealType = typeof req.query?.mealType === "string" ? req.query.mealType.trim() : "";
     const filter = {};
 
     if (search) {
@@ -66,7 +75,15 @@ const getRecipes = async (req, res) => {
       filter.$or = [{ title: regex }, { ingredients: regex }];
     }
 
-    const recipes = await Recipes.find(filter).sort({ createdAt: -1 });
+    if (difficulty && DIFFICULTIES.includes(difficulty)) {
+      filter.difficulty = difficulty;
+    }
+
+    if (mealType && MEAL_TYPES.includes(mealType)) {
+      filter.mealType = mealType;
+    }
+
+    const recipes = await Recipes.find(filter).select("-ratings").sort({ createdAt: -1 });
     return res.json(recipes);
   } catch (err) {
     console.error("getRecipes error:", err);
@@ -86,8 +103,10 @@ const getRecipe = async (req, res) => {
     }
 
     const obj = recipe.toObject();
-    const creatorEmail = obj.createdBy && typeof obj.createdBy === "object" ? obj.createdBy.email : "";
-    const creatorId = obj.createdBy && typeof obj.createdBy === "object" ? obj.createdBy._id : obj.createdBy;
+    const creatorEmail =
+      obj.createdBy && typeof obj.createdBy === "object" ? obj.createdBy.email : "";
+    const creatorId =
+      obj.createdBy && typeof obj.createdBy === "object" ? obj.createdBy._id : obj.createdBy;
 
     return res.json({
       ...obj,
@@ -103,12 +122,17 @@ const getRecipe = async (req, res) => {
 const addRecipe = async (req, res) => {
   try {
     const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
-    const instructions = typeof req.body?.instructions === "string" ? req.body.instructions.trim() : "";
+    const instructions =
+      typeof req.body?.instructions === "string" ? req.body.instructions.trim() : "";
     const time = typeof req.body?.time === "string" ? req.body.time.trim() : "";
     const ingredients = normalizeIngredients(req.body?.ingredients);
+    const difficulty = normalizeEnum(req.body?.difficulty, DIFFICULTIES, "Medium");
+    const mealType = normalizeEnum(req.body?.mealType, MEAL_TYPES, "Dinner");
 
     if (!title || ingredients.length === 0 || !instructions) {
-      return res.status(400).json({ message: "Title, ingredients, and instructions are required" });
+      return res
+        .status(400)
+        .json({ message: "Title, ingredients, and instructions are required" });
     }
 
     const coverImage = req.file ? fileToDataUri(req.file) : "";
@@ -118,6 +142,10 @@ const addRecipe = async (req, res) => {
       ingredients,
       instructions,
       time,
+      difficulty,
+      mealType,
+      rating: 0,
+      ratingCount: 0,
       coverImage,
       createdBy: req.user.id,
     });
@@ -145,21 +173,35 @@ const editRecipe = async (req, res) => {
     }
 
     const title = typeof req.body?.title === "string" ? req.body.title.trim() : recipe.title;
-    const instructions = typeof req.body?.instructions === "string" ? req.body.instructions.trim() : recipe.instructions;
+    const instructions =
+      typeof req.body?.instructions === "string"
+        ? req.body.instructions.trim()
+        : recipe.instructions;
     const time = typeof req.body?.time === "string" ? req.body.time.trim() : recipe.time;
-    const ingredients = req.body?.ingredients !== undefined
-      ? normalizeIngredients(req.body.ingredients)
-      : recipe.ingredients;
+    const ingredients =
+      req.body?.ingredients !== undefined
+        ? normalizeIngredients(req.body.ingredients)
+        : recipe.ingredients;
+    const difficulty =
+      req.body?.difficulty !== undefined
+        ? normalizeEnum(req.body.difficulty, DIFFICULTIES, recipe.difficulty || "Medium")
+        : recipe.difficulty;
+    const mealType =
+      req.body?.mealType !== undefined
+        ? normalizeEnum(req.body.mealType, MEAL_TYPES, recipe.mealType || "Dinner")
+        : recipe.mealType;
 
     if (!title || ingredients.length === 0 || !instructions) {
-      return res.status(400).json({ message: "Title, ingredients, and instructions are required" });
+      return res
+        .status(400)
+        .json({ message: "Title, ingredients, and instructions are required" });
     }
 
     const coverImage = req.file ? fileToDataUri(req.file) : recipe.coverImage;
 
     const updated = await Recipes.findByIdAndUpdate(
       req.params.id,
-      { title, ingredients, instructions, time, coverImage },
+      { title, ingredients, instructions, time, difficulty, mealType, coverImage },
       { new: true, runValidators: true }
     );
 
@@ -167,6 +209,55 @@ const editRecipe = async (req, res) => {
   } catch (err) {
     console.error("editRecipe error:", err);
     return res.status(500).json({ message: "Failed to update recipe" });
+  }
+};
+
+const rateRecipe = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid recipe ID" });
+    }
+
+    const value = Number(req.body?.rating);
+    if (!Number.isInteger(value) || value < 1 || value > 5) {
+      return res.status(400).json({ message: "Rating must be an integer between 1 and 5" });
+    }
+
+    const recipe = await Recipes.findById(req.params.id).populate("createdBy", "email");
+    if (!recipe) {
+      return res.status(404).json({ message: "Recipe not found" });
+    }
+
+    const existingIndex = recipe.ratings.findIndex(
+      (entry) => entry.user.toString() === req.user.id
+    );
+
+    if (existingIndex >= 0) {
+      recipe.ratings[existingIndex].value = value;
+    } else {
+      recipe.ratings.push({ user: req.user.id, value });
+    }
+
+    const sum = recipe.ratings.reduce((acc, entry) => acc + entry.value, 0);
+    recipe.ratingCount = recipe.ratings.length;
+    recipe.rating = Number((sum / recipe.ratingCount).toFixed(1));
+
+    await recipe.save();
+
+    const obj = recipe.toObject();
+    const creatorEmail =
+      obj.createdBy && typeof obj.createdBy === "object" ? obj.createdBy.email : "";
+    const creatorId =
+      obj.createdBy && typeof obj.createdBy === "object" ? obj.createdBy._id : obj.createdBy;
+
+    return res.json({
+      ...obj,
+      createdBy: creatorId,
+      email: creatorEmail || "Community Chef",
+    });
+  } catch (err) {
+    console.error("rateRecipe error:", err);
+    return res.status(500).json({ message: "Failed to submit rating" });
   }
 };
 
@@ -198,6 +289,7 @@ module.exports = {
   getRecipe,
   addRecipe,
   editRecipe,
+  rateRecipe,
   deleteRecipe,
   upload,
   uploadSingleImage,

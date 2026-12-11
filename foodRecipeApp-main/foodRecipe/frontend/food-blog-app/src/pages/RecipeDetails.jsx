@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link, useLoaderData, useNavigate } from "react-router-dom";
 import axios from "axios";
-import { BsStopwatchFill } from "react-icons/bs";
-import { FaHeart } from "react-icons/fa6";
+import { BsStopwatch } from "react-icons/bs";
+import { FaHeart, FaRegStar, FaStar } from "react-icons/fa";
 import profileImg from "../assets/profile.png";
 import foodImg from "../assets/foodRecipe.png";
+import Modal from "../components/Modal";
+import InputForm from "../components/InputForm";
 import {
   API_URL,
   extractApiError,
@@ -12,14 +14,19 @@ import {
   getImageUrl,
   getStoredFavourites,
   getStoredUser,
+  saveStoredFavourites,
 } from "../constants";
 
 export default function RecipeDetails() {
-  const recipe = useLoaderData();
+  const initialRecipe = useLoaderData();
   const navigate = useNavigate();
   const currentUser = getStoredUser();
 
+  const [recipe, setRecipe] = useState(initialRecipe);
   const [favItems, setFavItems] = useState(() => getStoredFavourites());
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
+  const [ratingMsg, setRatingMsg] = useState("");
+  const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [error, setError] = useState("");
 
   if (!recipe) {
@@ -47,7 +54,32 @@ export default function RecipeDetails() {
       ? favItems.filter((item) => item._id !== recipe._id)
       : [...favItems, recipe];
     setFavItems(updated);
-    localStorage.setItem("fav", JSON.stringify(updated));
+    saveStoredFavourites(updated);
+  };
+
+  const handleRate = async (stars) => {
+    if (!getAuthToken()) {
+      setAuthPromptOpen(true);
+      return;
+    }
+    setRatingSubmitting(true);
+    setError("");
+    setRatingMsg("");
+    try {
+      const res = await axios.post(
+        `${API_URL}/recipe/${recipe._id}/rate`,
+        { rating: stars },
+        {
+          headers: { authorization: `Bearer ${getAuthToken()}` },
+        }
+      );
+      setRecipe(res.data);
+      setRatingMsg(`Thanks! You rated this ${stars}/5.`);
+    } catch (err) {
+      setError(extractApiError(err, "Could not submit rating."));
+    } finally {
+      setRatingSubmitting(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -58,12 +90,15 @@ export default function RecipeDetails() {
         headers: { authorization: `Bearer ${getAuthToken()}` },
       });
       const updatedFavs = favItems.filter((item) => item._id !== recipe._id);
-      localStorage.setItem("fav", JSON.stringify(updatedFavs));
+      saveStoredFavourites(updatedFavs);
       navigate("/myRecipe");
     } catch (err) {
       setError(extractApiError(err, "Failed to delete recipe."));
     }
   };
+
+  const displayRating =
+    typeof recipe.rating === "number" && recipe.rating > 0 ? recipe.rating.toFixed(1) : "New";
 
   return (
     <article className="detail-page">
@@ -114,13 +149,45 @@ export default function RecipeDetails() {
               <p className="profile-email">{recipe.email || "Community Chef"}</p>
             </div>
           </div>
+
           <h1 className="detail-title">{recipe.title}</h1>
-          {recipe.time ? (
-            <div className="detail-time-pill">
-              <BsStopwatchFill aria-hidden="true" />
-              <span>{recipe.time}</span>
+
+          <div className="detail-badges">
+            {recipe.time ? (
+              <span className="detail-time-pill">
+                <BsStopwatch aria-hidden="true" />
+                <span>{recipe.time}</span>
+              </span>
+            ) : null}
+            <span className="difficulty-pill">{recipe.difficulty || "Medium"}</span>
+            <span className="meal-pill">{recipe.mealType || "Dinner"}</span>
+            <span className="rating-badge">
+              <FaStar className="rating-star" aria-hidden="true" />
+              <span>
+                {displayRating}
+                {recipe.ratingCount > 0 ? ` (${recipe.ratingCount})` : ""}
+              </span>
+            </span>
+          </div>
+
+          <div className="rate-box">
+            <span className="rate-label">Rate this recipe:</span>
+            <div className="rate-stars" role="group" aria-label="Rate 1 to 5 stars">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  className="rate-star-btn"
+                  disabled={ratingSubmitting}
+                  onClick={() => handleRate(star)}
+                  aria-label={`Rate ${star} star${star > 1 ? "s" : ""}`}
+                >
+                  {(recipe.rating || 0) >= star ? <FaStar /> : <FaRegStar />}
+                </button>
+              ))}
             </div>
-          ) : null}
+            {ratingMsg ? <span className="rate-feedback">{ratingMsg}</span> : null}
+          </div>
         </div>
       </div>
 
@@ -139,6 +206,12 @@ export default function RecipeDetails() {
           <div className="instructions-text">{recipe.instructions}</div>
         </section>
       </div>
+
+      {authPromptOpen && (
+        <Modal onClose={() => setAuthPromptOpen(false)}>
+          <InputForm setIsOpen={() => setAuthPromptOpen(false)} />
+        </Modal>
+      )}
     </article>
   );
 }
